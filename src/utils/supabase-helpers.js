@@ -158,6 +158,178 @@ export async function addItem(campaignId, itemData) {
 }
 
 /**
+ * Claim an item from party loot pool
+ *
+ * @param {string} campaignId - Campaign UUID
+ * @param {number} itemId - Item ID
+ * @param {string} characterName - Character claiming the item
+ * @returns {Object} Updated item
+ */
+export async function claimItem(campaignId, itemId, characterName) {
+  // Verify item exists and is unassigned
+  const { data: item, error: findError } = await supabase
+    .from('items')
+    .select('*')
+    .eq('campaign_id', campaignId)
+    .eq('id', itemId)
+    .single();
+
+  if (findError) {
+    if (findError.code === 'PGRST116') {
+      throw new Error('Item not found.');
+    }
+    throw findError;
+  }
+
+  if (item.assigned_to && item.status !== 'incoming') {
+    throw new Error(`This item is already assigned to ${item.assigned_to}.`);
+  }
+
+  // Assign item to character
+  const { data, error } = await supabase
+    .from('items')
+    .update({
+      assigned_to: characterName,
+      status: 'assigned'
+    })
+    .eq('id', itemId)
+    .select()
+    .single();
+
+  if (error) throw error;
+
+  return data;
+}
+
+/**
+ * Use a consumable item (decrement charges or remove)
+ *
+ * @param {string} campaignId - Campaign UUID
+ * @param {number} itemId - Item ID
+ * @param {string} characterName - Character using the item
+ * @param {number} amount - Number of charges to use (default 1)
+ * @returns {Object} Result {item, deleted}
+ */
+export async function useConsumable(campaignId, itemId, characterName, amount = 1) {
+  // Get the item
+  const { data: item, error: findError } = await supabase
+    .from('items')
+    .select('*')
+    .eq('campaign_id', campaignId)
+    .eq('id', itemId)
+    .eq('assigned_to', characterName)
+    .single();
+
+  if (findError) {
+    if (findError.code === 'PGRST116') {
+      throw new Error('Item not found in your inventory.');
+    }
+    throw findError;
+  }
+
+  if (!item.consumable) {
+    throw new Error(`${item.name} is not a consumable item.`);
+  }
+
+  // Handle charges
+  if (item.charges !== null) {
+    if (item.charges < amount) {
+      throw new Error(`Not enough charges! ${item.name} has ${item.charges} charges remaining.`);
+    }
+
+    const newCharges = item.charges - amount;
+
+    if (newCharges <= 0) {
+      // Delete item (no charges left)
+      const { error: deleteError } = await supabase
+        .from('items')
+        .delete()
+        .eq('id', itemId);
+
+      if (deleteError) throw deleteError;
+
+      return { item, deleted: true };
+    } else {
+      // Update charges
+      const { data, error } = await supabase
+        .from('items')
+        .update({ charges: newCharges })
+        .eq('id', itemId)
+        .select()
+        .single();
+
+      if (error) throw error;
+
+      return { item: data, deleted: false };
+    }
+  } else {
+    // No charges tracking - just delete the item
+    const { error: deleteError } = await supabase
+      .from('items')
+      .delete()
+      .eq('id', itemId);
+
+    if (deleteError) throw deleteError;
+
+    return { item, deleted: true };
+  }
+}
+
+/**
+ * Trade an item to another character
+ *
+ * @param {string} campaignId - Campaign UUID
+ * @param {number} itemId - Item ID
+ * @param {string} fromCharacter - Character giving the item
+ * @param {string} toCharacter - Character receiving the item
+ * @returns {Object} Updated item
+ */
+export async function tradeItem(campaignId, itemId, fromCharacter, toCharacter) {
+  // Verify item belongs to fromCharacter
+  const { data: item, error: findError } = await supabase
+    .from('items')
+    .select('*')
+    .eq('campaign_id', campaignId)
+    .eq('id', itemId)
+    .eq('assigned_to', fromCharacter)
+    .single();
+
+  if (findError) {
+    if (findError.code === 'PGRST116') {
+      throw new Error('Item not found in your inventory.');
+    }
+    throw findError;
+  }
+
+  // Verify toCharacter exists
+  const { data: targetPlayer, error: playerError } = await supabase
+    .from('players')
+    .select('*')
+    .eq('campaign_id', campaignId)
+    .ilike('name', toCharacter)
+    .single();
+
+  if (playerError) {
+    if (playerError.code === 'PGRST116') {
+      throw new Error(`Character "${toCharacter}" not found in this campaign.`);
+    }
+    throw playerError;
+  }
+
+  // Transfer item
+  const { data, error } = await supabase
+    .from('items')
+    .update({ assigned_to: targetPlayer.name })
+    .eq('id', itemId)
+    .select()
+    .single();
+
+  if (error) throw error;
+
+  return data;
+}
+
+/**
  * Get party fund for a campaign
  *
  * @param {string} campaignId - Campaign UUID
@@ -209,4 +381,50 @@ export async function updateCharacterGold(campaignId, characterName, amount) {
   if (error) throw error;
 
   return data;
+}
+
+/**
+ * Get all players in a campaign
+ *
+ * @param {string} campaignId - Campaign UUID
+ * @returns {Array} Players array
+ */
+export async function getCampaignPlayers(campaignId) {
+  const { data, error } = await supabase
+    .from('players')
+    .select('*')
+    .eq('campaign_id', campaignId)
+    .order('name');
+
+  if (error) throw error;
+
+  return data || [];
+}
+
+/**
+ * Search for items by name (fuzzy search)
+ *
+ * @param {string} campaignId - Campaign UUID
+ * @param {string} query - Search query
+ * @param {boolean} unassignedOnly - Only search unassigned items
+ * @returns {Array} Matching items
+ */
+export async function searchItems(campaignId, query, unassignedOnly = false) {
+  let queryBuilder = supabase
+    .from('items')
+    .select('*')
+    .eq('campaign_id', campaignId)
+    .ilike('name', `%${query}%`)
+    .order('created_at', { ascending: false })
+    .limit(10);
+
+  if (unassignedOnly) {
+    queryBuilder = queryBuilder.or('assigned_to.is.null,status.eq.incoming');
+  }
+
+  const { data, error } = await queryBuilder;
+
+  if (error) throw error;
+
+  return data || [];
 }

@@ -14,12 +14,12 @@ Discord companion bot for [D20 Loot Tracker](https://github.com/connorprovines-c
 - `/gold add/subtract <amount>` - Manage your character's gold
 - `/gold balance` - Check your gold
 
-### Phase 2 (Planned)
-- `/claim <item>` - Claim an item from party loot
-- `/use <consumable>` - Track consumable usage and charges
-- `/attune <item>` - Manage attunement slots
-- `/trade <item> @player` - Trade items between players
-- `/item <name>` - Look up item details from D&D/Pathfinder APIs
+### Phase 2 ✅
+- `/claim <item> <item>` - Claim an item from party loot
+- `/use <consumable> <consumable>` - Track consumable usage and charges
+- `/attune list/add/remove <item>` - Manage attunement slots
+- `/trade <item> <to-player> <item> @player` - Trade items between players
+- `/item <name> <name>` - Look up item details from D&D/Pathfinder APIs
 
 ## Setup
 

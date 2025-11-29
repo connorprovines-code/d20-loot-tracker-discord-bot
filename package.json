@@ -1,0 +1,31 @@
+{
+  "name": "d20-loot-tracker-discord-bot",
+  "version": "1.0.0",
+  "description": "Discord companion bot for D20 Loot Tracker - in-game loot management for D&D and Pathfinder",
+  "main": "src/index.js",
+  "type": "module",
+  "scripts": {
+    "start": "node src/index.js",
+    "dev": "node --watch src/index.js",
+    "deploy-commands": "node src/deploy-commands.js"
+  },
+  "keywords": [
+    "discord",
+    "bot",
+    "dnd",
+    "pathfinder",
+    "loot-tracker",
+    "rpg",
+    "ttrpg"
+  ],
+  "author": "",
+  "license": "MIT",
+  "dependencies": {
+    "@supabase/supabase-js": "^2.39.3",
+    "discord.js": "^14.14.1",
+    "dotenv": "^16.3.1"
+  },
+  "engines": {
+    "node": ">=18.0.0"
+  }
+}
